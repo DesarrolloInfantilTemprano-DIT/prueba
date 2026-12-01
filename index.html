@@ -135,32 +135,89 @@
       flex-wrap: wrap;
       gap: 6px;
     }
-    .multi-check-grid {
-      max-height: 150px;
+    .export-sector-list {
+      max-height: 220px;
       overflow-y: auto;
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 6px;
+      background: #fff;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+    }
+    .export-sector-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-bottom: 1px solid #eceff1;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #263238;
+      transition: background 0.15s;
+    }
+    .export-sector-row:last-child {
+      border-bottom: none;
+    }
+    .export-sector-row:hover {
+      background-color: #e8f5e9;
+    }
+    .export-sector-row.selected {
+      background-color: #e0f2f1;
+      color: #004d40;
+    }
+    .export-sector-check {
+      width: 18px;
+      height: 18px;
+      accent-color: #1b5e20;
+      cursor: pointer;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .multi-check-grid {
+      max-height: 120px;
+      overflow-y: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
       background: #fff;
       padding: 10px;
       border-radius: 6px;
       border: 1px solid #ddd;
     }
-    .multi-check-grid label {
-      color: #333;
-      font-size: 0.85rem;
-      display: flex;
+    .mz-pill {
+      display: inline-flex;
       align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border: 1px solid #cfd8dc;
+      border-radius: 16px;
+      background: #fafafa;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .mz-pill.selected {
+      background: #e0f2f1;
+      border-color: #00796b;
+      color: #004d40;
+    }
+    .mz-pill input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: #00796b;
+      margin: 0;
+      cursor: pointer;
     }
     .badge-mini-btn {
       font-size: 0.75rem;
-      padding: 2px 8px;
+      padding: 3px 9px;
       border-radius: 4px;
       cursor: pointer;
       border: 1px solid #00796b;
       background: #fff;
       color: #00796b;
       margin-left: 5px;
+      font-weight: 600;
     }
     .badge-mini-btn:hover {
       background: #00796b;
@@ -338,18 +395,18 @@
 
     <div id="estadoRegistrosExport" style="font-size:0.82rem; color:#555; margin-bottom:10px;"></div>
 
-    <!-- 1. FILTRO POR SECTOR (MÚLTIPLES OPCIONES) -->
+    <!-- 1. FILTRO POR SECTOR (MÚLTIPLES OPCIONES - LISTA DESDE SCRIPT_ADMIN) -->
     <div class="filter-box">
       <div class="filter-box-title">
         <span><i class="material-icons tiny">map</i> 1. Por Sector (Múltiple)</span>
-        <div>
-          <input type="text" id="buscadorSectorExport" placeholder="Buscar sector..." onkeyup="filtrarCheckboxesSector()" style="height:26px; width:140px; font-size:0.8rem; border:1px solid #ccc; border-radius:4px; padding:0 6px; margin:0;">
-          <button type="button" class="badge-mini-btn" onclick="toggleTodosCheckboxes('chk-sector', true)">Todos</button>
-          <button type="button" class="badge-mini-btn" onclick="toggleTodosCheckboxes('chk-sector', false)">Ninguno</button>
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+          <input type="text" id="buscadorSectorExport" placeholder="Buscar sector..." onkeyup="filtrarListaSectoresExport()" style="height:28px; width:165px; font-size:0.82rem; border:1px solid #90a4ae; border-radius:14px; padding:0 10px; margin:0; background:#fff;">
+          <button type="button" class="badge-mini-btn" onclick="toggleTodosSectoresExport(true)">Todos</button>
+          <button type="button" class="badge-mini-btn" onclick="toggleTodosSectoresExport(false)">Ninguno</button>
         </div>
       </div>
-      <div id="contenedorCheckSectores" class="multi-check-grid">
-        <span style="color:#888; font-size:0.85rem;">Cargando sectores...</span>
+      <div id="contenedorCheckSectores" class="export-sector-list">
+        <div style="padding:14px; text-align:center; color:#888; font-size:0.85rem;">Cargando sectores...</div>
       </div>
       <small class="grey-text">Si no marca ninguno, se incluirán todos los sectores.</small>
     </div>
@@ -359,12 +416,12 @@
       <div class="filter-box-title">
         <span><i class="material-icons tiny">grid_on</i> 2. Por Manzana (Múltiple)</span>
         <div>
-          <button type="button" class="badge-mini-btn" onclick="toggleTodosCheckboxes('chk-mz', true)">Todas</button>
-          <button type="button" class="badge-mini-btn" onclick="toggleTodosCheckboxes('chk-mz', false)">Ninguna</button>
+          <button type="button" class="badge-mini-btn" onclick="toggleTodasManzanasExport(true)">Todas</button>
+          <button type="button" class="badge-mini-btn" onclick="toggleTodasManzanasExport(false)">Ninguna</button>
         </div>
       </div>
-      <div id="contenedorCheckManzanas" class="multi-check-grid" style="max-height:110px;">
-        <span style="color:#888; font-size:0.85rem;">Cargando manzanas...</span>
+      <div id="contenedorCheckManzanas" class="multi-check-grid">
+        <span style="color:#888; font-size:0.85rem;">Escriba las manzanas en el campo inferior o seleccione registros.</span>
       </div>
       <div style="margin-top:8px;">
         <input type="text" id="mzManualesExport" placeholder="O escriba manzanas separadas por coma (Ej: 1, 2, 5, A)" style="height:34px; font-size:0.85rem; margin:0;">
@@ -431,6 +488,7 @@
   const SCRIPT_ADMIN = "https://script.google.com/macros/s/AKfycbxmqviwzICjqWFCu9S5cx0Jb4Kp3Si9CcDLmEEALkgKH6VCAmzRJ66SLtPZaBjmbbqu/exec";
 
   let sectoresDisponibles = [];
+  let sectoresSeleccionadosExport = new Set();
   let modalSectorInstance = null;
   let modalExportInstance = null;
   let cacheRegistrosCenso = [];
@@ -504,6 +562,7 @@
         .filter(sec => sec && sec.toString().trim() !== "");
 
       cargarSectores(sectoresDisponibles);
+      renderListaSectoresExport();
     } catch (error) {
       console.error("Error al cargar sectores desde SCRIPT_ADMIN:", error);
       M.toast({html: '⚠️ No se pudo obtener la lista de sectores'});
@@ -553,14 +612,16 @@
   }
 
   function agregarAlCacheSiNoExiste(reg) {
-    if (!reg || !reg.dni) return;
-    const dniNorm = String(reg.dni).trim();
-    const idx = cacheRegistrosCenso.findIndex(item => String(item.dni || '').trim() === dniNorm);
-    if (idx >= 0) {
-      cacheRegistrosCenso[idx] = { ...cacheRegistrosCenso[idx], ...reg };
-    } else {
-      cacheRegistrosCenso.push(reg);
+    if (!reg) return;
+    const dniNorm = reg.dni ? String(reg.dni).trim() : '';
+    if (dniNorm) {
+      const idx = cacheRegistrosCenso.findIndex(item => String(item.dni || '').trim() === dniNorm);
+      if (idx >= 0) {
+        cacheRegistrosCenso[idx] = { ...cacheRegistrosCenso[idx], ...reg };
+        return;
+      }
     }
+    cacheRegistrosCenso.push(reg);
   }
 
   async function buscarDNI() {
@@ -706,40 +767,69 @@
     modalExportInstance.open();
     if (!sectoresDisponibles || sectoresDisponibles.length === 0) {
       await cargarSectoresDesdeAdmin();
+    } else {
+      renderListaSectoresExport();
     }
-    poblarCheckboxesSectores();
     await obtenerBaseDesdeScriptExistente();
   }
 
-  function poblarCheckboxesSectores() {
+  function renderListaSectoresExport() {
     const cont = document.getElementById('contenedorCheckSectores');
+    const filtro = (document.getElementById('buscadorSectorExport')?.value || '').toUpperCase().trim();
     const limpios = [...new Set((sectoresDisponibles || []).map(s => String(s).trim()).filter(Boolean))];
-    if (limpios.length === 0) {
-      cont.innerHTML = '<span style="color:#888; font-size:0.85rem;">No hay sectores disponibles</span>';
+    const filtrados = filtro ? limpios.filter(s => s.toUpperCase().includes(filtro)) : limpios;
+
+    if (filtrados.length === 0) {
+      cont.innerHTML = '<div style="padding:14px; text-align:center; color:#888; font-size:0.85rem;">No se encontraron sectores</div>';
       return;
     }
-    cont.innerHTML = limpios.map(sec => `
-      <label class="item-chk-sector" data-texto="${sec.toUpperCase()}">
-        <input type="checkbox" class="filled-in chk-sector" value="${sec}" onchange="actualizarManzanasSegunSectores()" />
-        <span>${sec}</span>
-      </label>
-    `).join('');
+
+    cont.innerHTML = filtrados.map(sec => {
+      const key = sec.toUpperCase();
+      const checked = sectoresSeleccionadosExport.has(key);
+      return `
+        <div class="export-sector-row ${checked ? 'selected' : ''}" onclick="toggleSectorExport('${sec.replace(/'/g, "\\'")}')">
+          <span>${sec}</span>
+          <input type="checkbox" class="export-sector-check" ${checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleSectorExport('${sec.replace(/'/g, "\\'")}')" />
+        </div>
+      `;
+    }).join('');
   }
 
-  function filtrarCheckboxesSector() {
-    const q = document.getElementById('buscadorSectorExport').value.toUpperCase();
-    document.querySelectorAll('.item-chk-sector').forEach(lbl => {
-      lbl.style.display = lbl.dataset.texto.includes(q) ? 'flex' : 'none';
-    });
+  function toggleSectorExport(sec) {
+    const key = String(sec).toUpperCase().trim();
+    if (sectoresSeleccionadosExport.has(key)) {
+      sectoresSeleccionadosExport.delete(key);
+    } else {
+      sectoresSeleccionadosExport.add(key);
+    }
+    renderListaSectoresExport();
+    actualizarManzanasSegunSectores();
   }
 
-  function toggleTodosCheckboxes(clase, estado) {
-    document.querySelectorAll('.' + clase).forEach(chk => {
-      if (chk.closest('label').style.display !== 'none') {
-        chk.checked = estado;
-      }
+  function filtrarListaSectoresExport() {
+    renderListaSectoresExport();
+  }
+
+  function toggleTodosSectoresExport(marcar) {
+    const filtro = (document.getElementById('buscadorSectorExport')?.value || '').toUpperCase().trim();
+    const limpios = [...new Set((sectoresDisponibles || []).map(s => String(s).trim()).filter(Boolean))];
+    const visibles = filtro ? limpios.filter(s => s.toUpperCase().includes(filtro)) : limpios;
+
+    visibles.forEach(sec => {
+      const key = sec.toUpperCase();
+      if (marcar) sectoresSeleccionadosExport.add(key);
+      else sectoresSeleccionadosExport.delete(key);
     });
-    if (clase === 'chk-sector') actualizarManzanasSegunSectores();
+    renderListaSectoresExport();
+    actualizarManzanasSegunSectores();
+  }
+
+  function toggleTodasManzanasExport(marcar) {
+    document.querySelectorAll('.chk-mz-export').forEach(chk => {
+      chk.checked = marcar;
+      chk.closest('.mz-pill')?.classList.toggle('selected', marcar);
+    });
   }
 
   async function obtenerBaseDesdeScriptExistente() {
@@ -747,7 +837,6 @@
     const estadoEl = document.getElementById('estadoRegistrosExport');
     loader.style.display = 'block';
     try {
-      // Usa el endpoint existente en el script: obtenerTodosMapas (devuelve { status: 'ok', data: [...] })
       const resp = await fetch(`${WEB_APP_URL}?action=obtenerTodosMapas&_t=${Date.now()}`);
       const json = await resp.json();
 
@@ -762,10 +851,10 @@
           if (s) setSec.add(s);
         });
         sectoresDisponibles = Array.from(setSec).sort();
-        poblarCheckboxesSectores();
-        estadoEl.textContent = `Registros cargados en sesión: ${cacheRegistrosCenso.length} (vía obtenerTodosMapas y consultas realizadas).`;
+        renderListaSectoresExport();
+        estadoEl.textContent = `Registros disponibles para exportar: ${cacheRegistrosCenso.length}`;
       } else {
-        estadoEl.textContent = `0 registros con GPS encontrados en obtenerTodosMapas. Puede filtrar los consultados o escribir manzanas manualmente.`;
+        estadoEl.textContent = `Sin registros cargados aún. Puede escribir manzanas manualmente o consultar un DNI.`;
       }
 
       actualizarManzanasSegunSectores();
@@ -780,17 +869,15 @@
   function actualizarManzanasSegunSectores() {
     const contMz = document.getElementById('contenedorCheckManzanas');
     if (!cacheRegistrosCenso || cacheRegistrosCenso.length === 0) {
-      contMz.innerHTML = '<span style="color:#888; font-size:0.85rem;">Escriba las manzanas en el campo inferior si no hay registros cargados.</span>';
+      contMz.innerHTML = '<span style="color:#888; font-size:0.85rem;">Escriba las manzanas en el campo inferior.</span>';
       return;
     }
 
-    const sectoresMarcados = Array.from(document.querySelectorAll('.chk-sector:checked')).map(c => c.value.toUpperCase().trim());
     const setMz = new Set();
-
     cacheRegistrosCenso.forEach(reg => {
       const secReg = (reg.sector || reg.SECTOR || '').toString().toUpperCase().trim();
       const mzReg = (reg.mz || reg.MZ || '').toString().trim();
-      if (mzReg && (sectoresMarcados.length === 0 || sectoresMarcados.includes(secReg))) {
+      if (mzReg && (sectoresSeleccionadosExport.size === 0 || sectoresSeleccionadosExport.has(secReg))) {
         setMz.add(mzReg);
       }
     });
@@ -802,8 +889,8 @@
     }
 
     contMz.innerHTML = listaMz.map(m => `
-      <label>
-        <input type="checkbox" class="filled-in chk-mz" value="${m}" />
+      <label class="mz-pill" onclick="this.classList.toggle('selected', this.querySelector('input').checked)">
+        <input type="checkbox" class="chk-mz-export" value="${m}" onchange="this.closest('.mz-pill').classList.toggle('selected', this.checked)" />
         <span>Mz. ${m}</span>
       </label>
     `).join('');
@@ -832,9 +919,6 @@
 
     if (nac > hoy) return { anios: 0, meses: 0, dias: 0, detalle: '0a 0m 0d' };
 
-    const diffTime = Math.abs(hoy - nac);
-    const totalDias = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
     let anios = hoy.getFullYear() - nac.getFullYear();
     let meses = hoy.getMonth() - nac.getMonth();
     let dias = hoy.getDate() - nac.getDate();
@@ -850,14 +934,24 @@
     }
 
     const totalMeses = (anios * 12) + meses;
-    return { anios, meses: totalMeses, dias: totalDias, detalle: `${anios}a ${meses}m ${dias}d` };
+    const diffTime = Math.abs(hoy - nac);
+    const totalDias = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+    return {
+      anios: anios,
+      meses: meses,
+      dias: dias,
+      totalMeses: totalMeses,
+      totalDias: totalDias,
+      detalle: `${anios}a ${meses}m ${dias}d`
+    };
   }
 
   function limpiarFiltrosExport() {
-    toggleTodosCheckboxes('chk-sector', false);
-    toggleTodosCheckboxes('chk-mz', false);
+    sectoresSeleccionadosExport.clear();
     document.getElementById('buscadorSectorExport').value = '';
-    filtrarCheckboxesSector();
+    renderListaSectoresExport();
+    actualizarManzanasSegunSectores();
     document.getElementById('mzManualesExport').value = '';
     document.getElementById('unidadEdadExport').value = 'ANIOS';
     document.getElementById('edadMinExport').value = '';
@@ -875,9 +969,9 @@
       }
     }
 
-    const sectoresSel = Array.from(document.querySelectorAll('.chk-sector:checked')).map(c => c.value.toUpperCase().trim());
+    const sectoresSel = Array.from(sectoresSeleccionadosExport);
 
-    const mzChecks = Array.from(document.querySelectorAll('.chk-mz:checked')).map(c => c.value.toUpperCase().trim());
+    const mzChecks = Array.from(document.querySelectorAll('.chk-mz-export:checked')).map(c => c.value.toUpperCase().trim());
     const mzManualStr = document.getElementById('mzManualesExport').value;
     const mzManuales = mzManualStr ? mzManualStr.split(',').map(s => s.toUpperCase().trim()).filter(Boolean) : [];
     const manzanasSel = [...new Set([...mzChecks, ...mzManuales])];
@@ -912,8 +1006,8 @@
         if (!fechaNac) return false;
         const edad = calcularEdadExacta(fechaNac);
         let valorComparar = edad.anios;
-        if (unidadEdad === 'MESES') valorComparar = edad.meses;
-        if (unidadEdad === 'DIAS') valorComparar = edad.dias;
+        if (unidadEdad === 'MESES') valorComparar = edad.totalMeses;
+        if (unidadEdad === 'DIAS') valorComparar = edad.totalDias;
 
         if (valorComparar < edadMin || valorComparar > edadMax) return false;
       }
@@ -931,20 +1025,21 @@
       return M.toast({html: '⚠️ Ningún registro coincide con los filtros aplicados'});
     }
 
+    // Orden exacto de columnas: A=N°, B=DNI, C=APELLIDOS Y NOMBRES, D=FECHA NACIMIENTO, E=EDAD, F=DÍAS, G=MESES, H=AÑOS...
     const filasExcel = filtrados.map((r, idx) => {
       const rawFn = r.fn || r.FN || '';
       const fechaNac = parsearFechaNacimiento(rawFn);
-      const edadObj = fechaNac ? calcularEdadExacta(fechaNac) : { anios: '', meses: '', dias: '', detalle: '' };
+      const edadObj = fechaNac ? calcularEdadExacta(fechaNac) : { dias: '', meses: '', anios: '', detalle: '' };
 
       return {
         "N°": idx + 1,
         "DNI": r.dni || r.DNI || '',
         "APELLIDOS Y NOMBRES": r.nombreB || r.NOMBREB || '',
         "FECHA NACIMIENTO": rawFn,
-        "EDAD DETALLADA": edadObj.detalle,
-        "AÑOS": edadObj.anios,
-        "MESES": edadObj.meses,
+        "EDAD": edadObj.detalle,
         "DÍAS": edadObj.dias,
+        "MESES": edadObj.meses,
+        "AÑOS": edadObj.anios,
         "SEXO": r.sexo || r.SEXO || '',
         "ESTADO CIVIL": r.estado_civil || r.ESTADO_CIVIL || '',
         "SECTOR": r.sector || r.SECTOR || '',
