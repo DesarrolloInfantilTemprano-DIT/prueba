@@ -613,11 +613,18 @@
 
   function agregarAlCacheSiNoExiste(reg) {
     if (!reg) return;
-    const dniNorm = reg.dni ? String(reg.dni).trim() : '';
+    const dniNorm = reg.dni ? String(reg.dni).replace(/^'/, '').trim() : '';
+    const nombreNorm = (reg.nombreB || reg.NOMBREB || '').toString().trim().toUpperCase();
     if (dniNorm) {
-      const idx = cacheRegistrosCenso.findIndex(item => String(item.dni || '').trim() === dniNorm);
+      const idx = cacheRegistrosCenso.findIndex(item => String(item.dni || '').replace(/^'/, '').trim() === dniNorm);
       if (idx >= 0) {
         cacheRegistrosCenso[idx] = { ...cacheRegistrosCenso[idx], ...reg };
+        return;
+      }
+    } else if (nombreNorm) {
+      const idxN = cacheRegistrosCenso.findIndex(item => (item.nombreB || item.NOMBREB || '').toString().trim().toUpperCase() === nombreNorm);
+      if (idxN >= 0) {
+        cacheRegistrosCenso[idxN] = { ...cacheRegistrosCenso[idxN], ...reg };
         return;
       }
     }
@@ -770,7 +777,7 @@
     } else {
       renderListaSectoresExport();
     }
-    await obtenerBaseDesdeScriptExistente();
+    await obtenerBaseCompletaSinFiltroGPS();
   }
 
   function renderListaSectoresExport() {
@@ -832,11 +839,65 @@
     });
   }
 
-  async function obtenerBaseDesdeScriptExistente() {
+  function parsearLineaCSV(line) {
+    const res = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        res.push(cur);
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    res.push(cur);
+    return res;
+  }
+
+  async function intentarCargarTodosDesdeSheetCSV() {
+    // Si SCRIPT_ADMIN o WEB_APP_URL devuelven o apuntan a una hoja pública, intentamos detectar ID o CSV
+    const posiblesUrls = [
+      `${SCRIPT_ADMIN}?getAllCenso=true`,
+      `${SCRIPT_ADMIN}?getRegistros=true`
+    ];
+    for (const u of posiblesUrls) {
+      try {
+        const r = await fetch(`${u}&_t=${Date.now()}`);
+        const txt = await r.text();
+        if (txt && txt.trim().startsWith('[')) {
+          const arr = JSON.parse(txt);
+          if (Array.isArray(arr) && arr.length > 0) return arr;
+        }
+        if (txt && txt.trim().startsWith('{')) {
+          const obj = JSON.parse(txt);
+          if (Array.isArray(obj.data) && obj.data.length > 0) return obj.data;
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  async function obtenerBaseCompletaSinFiltroGPS() {
     const loader = document.getElementById('exportLoader');
     const estadoEl = document.getElementById('estadoRegistrosExport');
     loader.style.display = 'block';
     try {
+      // 1. Intenta obtener listado completo sin filtro GPS si estuviera disponible
+      const todosDirectos = await intentarCargarTodosDesdeSheetCSV();
+      if (todosDirectos) {
+        todosDirectos.forEach(reg => agregarAlCacheSiNoExiste(reg));
+      }
+
+      // 2. Consulta obtenerTodosMapas del script existente (trae registros con georeferencia)
       const resp = await fetch(`${WEB_APP_URL}?action=obtenerTodosMapas&_t=${Date.now()}`);
       const json = await resp.json();
 
@@ -852,14 +913,17 @@
         });
         sectoresDisponibles = Array.from(setSec).sort();
         renderListaSectoresExport();
-        estadoEl.textContent = `Registros disponibles para exportar: ${cacheRegistrosCenso.length}`;
+
+        const conGps = cacheRegistrosCenso.filter(r => String(r.georeferencia || r.gps || '').includes(',')).length;
+        const sinGps = cacheRegistrosCenso.length - conGps;
+        estadoEl.textContent = `Registros disponibles: ${cacheRegistrosCenso.length} (${conGps} con georeferencia, ${sinGps} sin georeferencia).`;
       } else {
-        estadoEl.textContent = `Sin registros cargados aún. Puede escribir manzanas manualmente o consultar un DNI.`;
+        estadoEl.textContent = `Sin registros cargados aún. Puede consultar DNIs o guardar registros y se incluirán tengan o no georeferencia.`;
       }
 
       actualizarManzanasSegunSectores();
     } catch (err) {
-      console.error("Error al consultar obtenerTodosMapas:", err);
+      console.error("Error al obtener registros:", err);
       estadoEl.textContent = `No se pudieron obtener registros remotos en este momento.`;
     } finally {
       loader.style.display = 'none';
@@ -917,7 +981,7 @@
     const nac = new Date(fechaNac);
     nac.setHours(0, 0, 0, 0);
 
-    if (nac > hoy) return { anios: 0, meses: 0, dias: 0, detalle: '0a 0m 0d' };
+    if (nac > hoy) return { anios: 0, meses: 0, dias: 0, totalMeses: 0, totalDias: 0, detalle: '0a 0m 0d' };
 
     let anios = hoy.getFullYear() - nac.getFullYear();
     let meses = hoy.getMonth() - nac.getMonth();
@@ -963,7 +1027,7 @@
 
   async function ejecutarExportacionExcel() {
     if (!cacheRegistrosCenso || cacheRegistrosCenso.length === 0) {
-      await obtenerBaseDesdeScriptExistente();
+      await obtenerBaseCompletaSinFiltroGPS();
       if (!cacheRegistrosCenso || cacheRegistrosCenso.length === 0) {
         return M.toast({html: '❌ No hay datos disponibles en el servidor para exportar'});
       }
@@ -988,6 +1052,7 @@
     const fnDesde = fnDesdeVal ? new Date(fnDesdeVal + 'T00:00:00') : null;
     const fnHasta = fnHastaVal ? new Date(fnHastaVal + 'T23:59:59') : null;
 
+    // Exporta todos los registros que cumplan los filtros, tengan o no georeferencia
     const filtrados = cacheRegistrosCenso.filter(reg => {
       if (sectoresSel.length > 0) {
         const secReg = (reg.sector || reg.SECTOR || '').toString().toUpperCase().trim();
@@ -1025,7 +1090,6 @@
       return M.toast({html: '⚠️ Ningún registro coincide con los filtros aplicados'});
     }
 
-    // Orden exacto de columnas: A=N°, B=DNI, C=APELLIDOS Y NOMBRES, D=FECHA NACIMIENTO, E=EDAD, F=DÍAS, G=MESES, H=AÑOS...
     const filasExcel = filtrados.map((r, idx) => {
       const rawFn = r.fn || r.FN || '';
       const fechaNac = parsearFechaNacimiento(rawFn);
@@ -1033,7 +1097,7 @@
 
       return {
         "N°": idx + 1,
-        "DNI": r.dni || r.DNI || '',
+        "DNI": String(r.dni || r.DNI || '').replace(/^'/, ''),
         "APELLIDOS Y NOMBRES": r.nombreB || r.NOMBREB || '',
         "FECHA NACIMIENTO": rawFn,
         "EDAD": edadObj.detalle,
@@ -1048,7 +1112,7 @@
         "CELULAR 1": r.telefono || r.TELEFONO || '',
         "CELULAR 2": r["TELEFONO-2"] || r.telefono2 || '',
         "HISTORIA CLÍNICA": r.hclinica || r.HCLINICA || '',
-        "FICHA FAMILIAR": r.ffamiliar || r.FFAMILIAR || '',
+        "FICHA FAMILIAR": String(r.ffamiliar || r.FFAMILIAR || '').replace(/^'/, ''),
         "GEOREFERENCIA": r.georeferencia || r.gps || ''
       };
     });
