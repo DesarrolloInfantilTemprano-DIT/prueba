@@ -96,7 +96,7 @@
       text-align: right;
     }
 
-    /* ESTILOS NUEVOS PARA EXPORTACIÓN EXCEL */
+    /* ESTILOS EXPORTACIÓN EXCEL */
     .btn-export-trigger {
       margin-top: 12px;
       background-color: #1b5e20 !important;
@@ -132,6 +132,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
     }
     .multi-check-grid {
       max-height: 150px;
@@ -322,7 +324,7 @@
   </div>
 </div>
 
-<!-- MODAL NUEVO: EXPORTAR INFORMACIÓN EN EXCEL CON FILTROS -->
+<!-- MODAL PARA EXPORTAR INFORMACIÓN EN EXCEL CON FILTROS -->
 <div id="modalExportarExcel" class="modal">
   <div class="modal-header-custom" style="background-color: #1b5e20;">
     <span><i class="material-icons left" style="font-size:1.3rem; vertical-align:middle;">table_view</i> Exportar Censo a Excel (.xlsx)</span>
@@ -331,8 +333,10 @@
 
   <div class="export-body">
     <div id="exportLoader" style="display:none; text-align:center; padding:10px; background:#e8f5e9; border-radius:6px; margin-bottom:12px;">
-      <span style="font-weight:bold; color:#1b5e20;">⏳ Obteniendo registros de la base de datos...</span>
+      <span style="font-weight:bold; color:#1b5e20;">⏳ Obteniendo registros desde el servidor...</span>
     </div>
+
+    <div id="estadoRegistrosExport" style="font-size:0.82rem; color:#555; margin-bottom:10px;"></div>
 
     <!-- 1. FILTRO POR SECTOR (MÚLTIPLES OPCIONES) -->
     <div class="filter-box">
@@ -360,7 +364,7 @@
         </div>
       </div>
       <div id="contenedorCheckManzanas" class="multi-check-grid" style="max-height:110px;">
-        <span style="color:#888; font-size:0.85rem;">Se cargarán las manzanas registradas al abrir...</span>
+        <span style="color:#888; font-size:0.85rem;">Cargando manzanas...</span>
       </div>
       <div style="margin-top:8px;">
         <input type="text" id="mzManualesExport" placeholder="O escriba manzanas separadas por coma (Ej: 1, 2, 5, A)" style="height:34px; font-size:0.85rem; margin:0;">
@@ -548,6 +552,17 @@
     modalSectorInstance.close();
   }
 
+  function agregarAlCacheSiNoExiste(reg) {
+    if (!reg || !reg.dni) return;
+    const dniNorm = String(reg.dni).trim();
+    const idx = cacheRegistrosCenso.findIndex(item => String(item.dni || '').trim() === dniNorm);
+    if (idx >= 0) {
+      cacheRegistrosCenso[idx] = { ...cacheRegistrosCenso[idx], ...reg };
+    } else {
+      cacheRegistrosCenso.push(reg);
+    }
+  }
+
   async function buscarDNI() {
     const dni = document.getElementById('dni').value;
     if(dni.length < 8) return M.toast({html: '⚠️ DNI incompleto'});
@@ -559,6 +574,7 @@
       document.getElementById('loader').style.display = 'none';
       
       if(data && data.status === "ok") {
+        agregarAlCacheSiNoExiste(data);
         document.getElementById('rowNum').value = data.row || "";
         document.getElementById('nombreB').value = data.nombreB || "";
         document.getElementById('fn').value = data.fn || "";
@@ -664,6 +680,8 @@
         fetch(urlUpdateTel2, { mode: 'no-cors' });
       }
 
+      agregarAlCacheSiNoExiste(data);
+
       document.getElementById('loader').style.display = 'none';
       document.getElementById('btnSubmit').disabled = false;
       M.toast({html: '🚀 Guardado con éxito en el Censo'});
@@ -682,22 +700,26 @@
   });
 
   /* =========================================================================
-     MÓDULO DE EXPORTACIÓN A EXCEL CON FILTROS MÚLTIPLES
+     MÓDULO DE EXPORTACIÓN A EXCEL CON FILTROS (SIN TOCAR EL SCRIPT)
      ========================================================================= */
   async function abrirModalExportar() {
     modalExportInstance.open();
+    if (!sectoresDisponibles || sectoresDisponibles.length === 0) {
+      await cargarSectoresDesdeAdmin();
+    }
     poblarCheckboxesSectores();
-    await obtenerBaseCompletaCenso();
+    await obtenerBaseDesdeScriptExistente();
   }
 
   function poblarCheckboxesSectores() {
     const cont = document.getElementById('contenedorCheckSectores');
-    if (!sectoresDisponibles || sectoresDisponibles.length === 0) {
+    const limpios = [...new Set((sectoresDisponibles || []).map(s => String(s).trim()).filter(Boolean))];
+    if (limpios.length === 0) {
       cont.innerHTML = '<span style="color:#888; font-size:0.85rem;">No hay sectores disponibles</span>';
       return;
     }
-    cont.innerHTML = sectoresDisponibles.map(sec => `
-      <label class="item-chk-sector" data-texto="${String(sec).toUpperCase()}">
+    cont.innerHTML = limpios.map(sec => `
+      <label class="item-chk-sector" data-texto="${sec.toUpperCase()}">
         <input type="checkbox" class="filled-in chk-sector" value="${sec}" onchange="actualizarManzanasSegunSectores()" />
         <span>${sec}</span>
       </label>
@@ -720,44 +742,36 @@
     if (clase === 'chk-sector') actualizarManzanasSegunSectores();
   }
 
-  async function obtenerBaseCompletaCenso() {
+  async function obtenerBaseDesdeScriptExistente() {
     const loader = document.getElementById('exportLoader');
+    const estadoEl = document.getElementById('estadoRegistrosExport');
     loader.style.display = 'block';
     try {
-      // Intenta los endpoints más comunes en Apps Script para listar registros
-      const acciones = ['listar', 'getAll', 'exportar', 'obtenerTodo'];
-      let registros = [];
+      // Usa el endpoint existente en el script: obtenerTodosMapas (devuelve { status: 'ok', data: [...] })
+      const resp = await fetch(`${WEB_APP_URL}?action=obtenerTodosMapas&_t=${Date.now()}`);
+      const json = await resp.json();
 
-      for (let act of acciones) {
-        try {
-          const resp = await fetch(`${WEB_APP_URL}?action=${act}`);
-          const json = await resp.json();
-          if (Array.isArray(json) && json.length > 0) {
-            registros = json;
-            break;
-          } else if (json && Array.isArray(json.data) && json.data.length > 0) {
-            registros = json.data;
-            break;
-          } else if (json && Array.isArray(json.registros) && json.registros.length > 0) {
-            registros = json.registros;
-            break;
-          }
-        } catch (e) { /* probar siguiente acción */ }
+      if (json && json.status === 'ok' && Array.isArray(json.data)) {
+        json.data.forEach(reg => agregarAlCacheSiNoExiste(reg));
       }
 
-      cacheRegistrosCenso = registros;
-      
-      // Si no había sectores desde ADMIN, extraerlos de la base
-      if (sectoresDisponibles.length === 0 && registros.length > 0) {
-        const setSec = new Set(registros.map(r => (r.sector || r.SECTOR || '').toString().trim()).filter(Boolean));
+      if (cacheRegistrosCenso.length > 0) {
+        const setSec = new Set(sectoresDisponibles.map(s => String(s).trim()).filter(Boolean));
+        cacheRegistrosCenso.forEach(r => {
+          const s = (r.sector || r.SECTOR || '').toString().trim();
+          if (s) setSec.add(s);
+        });
         sectoresDisponibles = Array.from(setSec).sort();
         poblarCheckboxesSectores();
+        estadoEl.textContent = `Registros cargados en sesión: ${cacheRegistrosCenso.length} (vía obtenerTodosMapas y consultas realizadas).`;
+      } else {
+        estadoEl.textContent = `0 registros con GPS encontrados en obtenerTodosMapas. Puede filtrar los consultados o escribir manzanas manualmente.`;
       }
 
       actualizarManzanasSegunSectores();
     } catch (err) {
-      console.error(err);
-      M.toast({html: '⚠️ No se pudieron cargar los registros desde el servidor'});
+      console.error("Error al consultar obtenerTodosMapas:", err);
+      estadoEl.textContent = `No se pudieron obtener registros remotos en este momento.`;
     } finally {
       loader.style.display = 'none';
     }
@@ -766,7 +780,7 @@
   function actualizarManzanasSegunSectores() {
     const contMz = document.getElementById('contenedorCheckManzanas');
     if (!cacheRegistrosCenso || cacheRegistrosCenso.length === 0) {
-      contMz.innerHTML = '<span style="color:#888; font-size:0.85rem;">Use el campo inferior para escribir manzanas o verifique conexión.</span>';
+      contMz.innerHTML = '<span style="color:#888; font-size:0.85rem;">Escriba las manzanas en el campo inferior si no hay registros cargados.</span>';
       return;
     }
 
@@ -775,7 +789,7 @@
 
     cacheRegistrosCenso.forEach(reg => {
       const secReg = (reg.sector || reg.SECTOR || '').toString().toUpperCase().trim();
-      const mzReg = (reg.mz || reg.MZ || reg.manzana || reg.MANZANA || '').toString().trim();
+      const mzReg = (reg.mz || reg.MZ || '').toString().trim();
       if (mzReg && (sectoresMarcados.length === 0 || sectoresMarcados.includes(secReg))) {
         setMz.add(mzReg);
       }
@@ -783,7 +797,7 @@
 
     const listaMz = Array.from(setMz).sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
     if (listaMz.length === 0) {
-      contMz.innerHTML = '<span style="color:#888; font-size:0.85rem;">No hay manzanas registradas para los sectores seleccionados.</span>';
+      contMz.innerHTML = '<span style="color:#888; font-size:0.85rem;">No hay manzanas en los registros cargados para los sectores elegidos.</span>';
       return;
     }
 
@@ -798,12 +812,10 @@
   function parsearFechaNacimiento(fnStr) {
     if (!fnStr) return null;
     const str = String(fnStr).trim();
-    // Formato DD/MM/YYYY o DD-MM-YYYY
     const m1 = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
     if (m1) {
       return new Date(parseInt(m1[3], 10), parseInt(m1[2], 10) - 1, parseInt(m1[1], 10));
     }
-    // Formato YYYY-MM-DD (ISO)
     const m2 = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
     if (m2) {
       return new Date(parseInt(m2[1], 10), parseInt(m2[2], 10) - 1, parseInt(m2[3], 10));
@@ -818,7 +830,7 @@
     const nac = new Date(fechaNac);
     nac.setHours(0, 0, 0, 0);
 
-    if (nac > hoy) return { anios: 0, meses: 0, dias: 0 };
+    if (nac > hoy) return { anios: 0, meses: 0, dias: 0, detalle: '0a 0m 0d' };
 
     const diffTime = Math.abs(hoy - nac);
     const totalDias = Math.floor(diffTime / (1000 * 60 * 60 * 24));
@@ -857,22 +869,19 @@
 
   async function ejecutarExportacionExcel() {
     if (!cacheRegistrosCenso || cacheRegistrosCenso.length === 0) {
-      await obtenerBaseCompletaCenso();
+      await obtenerBaseDesdeScriptExistente();
       if (!cacheRegistrosCenso || cacheRegistrosCenso.length === 0) {
         return M.toast({html: '❌ No hay datos disponibles en el servidor para exportar'});
       }
     }
 
-    // 1. Obtener Sectores seleccionados
     const sectoresSel = Array.from(document.querySelectorAll('.chk-sector:checked')).map(c => c.value.toUpperCase().trim());
 
-    // 2. Obtener Manzanas seleccionadas (checkboxes + manuales)
     const mzChecks = Array.from(document.querySelectorAll('.chk-mz:checked')).map(c => c.value.toUpperCase().trim());
     const mzManualStr = document.getElementById('mzManualesExport').value;
     const mzManuales = mzManualStr ? mzManualStr.split(',').map(s => s.toUpperCase().trim()).filter(Boolean) : [];
     const manzanasSel = [...new Set([...mzChecks, ...mzManuales])];
 
-    // 3. Obtener Rango de Edad
     const unidadEdad = document.getElementById('unidadEdadExport').value;
     const edadMinRaw = document.getElementById('edadMinExport').value;
     const edadMaxRaw = document.getElementById('edadMaxExport').value;
@@ -880,31 +889,25 @@
     const edadMin = edadMinRaw !== '' ? parseInt(edadMinRaw, 10) : 0;
     const edadMax = edadMaxRaw !== '' ? parseInt(edadMaxRaw, 10) : Infinity;
 
-    // 4. Obtener Rango de Fecha de Nacimiento
     const fnDesdeVal = document.getElementById('fnDesdeExport').value;
     const fnHastaVal = document.getElementById('fnHastaExport').value;
     const fnDesde = fnDesdeVal ? new Date(fnDesdeVal + 'T00:00:00') : null;
     const fnHasta = fnHastaVal ? new Date(fnHastaVal + 'T23:59:59') : null;
 
-    // Filtrar registros
     const filtrados = cacheRegistrosCenso.filter(reg => {
-      // Filtro Sector
       if (sectoresSel.length > 0) {
         const secReg = (reg.sector || reg.SECTOR || '').toString().toUpperCase().trim();
         if (!sectoresSel.includes(secReg)) return false;
       }
 
-      // Filtro Manzana
       if (manzanasSel.length > 0) {
-        const mzReg = (reg.mz || reg.MZ || reg.manzana || reg.MANZANA || '').toString().toUpperCase().trim();
+        const mzReg = (reg.mz || reg.MZ || '').toString().toUpperCase().trim();
         if (!manzanasSel.includes(mzReg)) return false;
       }
 
-      // Parsear Fecha de Nacimiento
-      const rawFn = reg.fn || reg.FN || reg.fecha_nacimiento || reg.FECHA_NACIMIENTO || '';
+      const rawFn = reg.fn || reg.FN || '';
       const fechaNac = parsearFechaNacimiento(rawFn);
 
-      // Filtro Rango de Edad (Año, Mes, Día)
       if (tieneFiltroEdad) {
         if (!fechaNac) return false;
         const edad = calcularEdadExacta(fechaNac);
@@ -915,7 +918,6 @@
         if (valorComparar < edadMin || valorComparar > edadMax) return false;
       }
 
-      // Filtro Fecha de Nacimiento (Desde - Hasta)
       if (fnDesde || fnHasta) {
         if (!fechaNac) return false;
         if (fnDesde && fechaNac < fnDesde) return false;
@@ -929,16 +931,15 @@
       return M.toast({html: '⚠️ Ningún registro coincide con los filtros aplicados'});
     }
 
-    // Formatear filas para Excel
     const filasExcel = filtrados.map((r, idx) => {
-      const rawFn = r.fn || r.FN || r.fecha_nacimiento || '';
+      const rawFn = r.fn || r.FN || '';
       const fechaNac = parsearFechaNacimiento(rawFn);
       const edadObj = fechaNac ? calcularEdadExacta(fechaNac) : { anios: '', meses: '', dias: '', detalle: '' };
 
       return {
         "N°": idx + 1,
         "DNI": r.dni || r.DNI || '',
-        "APELLIDOS Y NOMBRES": r.nombreB || r.NOMBREB || r.nombres || '',
+        "APELLIDOS Y NOMBRES": r.nombreB || r.NOMBREB || '',
         "FECHA NACIMIENTO": rawFn,
         "EDAD DETALLADA": edadObj.detalle,
         "AÑOS": edadObj.anios,
@@ -953,11 +954,10 @@
         "CELULAR 2": r["TELEFONO-2"] || r.telefono2 || '',
         "HISTORIA CLÍNICA": r.hclinica || r.HCLINICA || '',
         "FICHA FAMILIAR": r.ffamiliar || r.FFAMILIAR || '',
-        "GEOREFERENCIA": r.georeferencia || r.GPS || ''
+        "GEOREFERENCIA": r.georeferencia || r.gps || ''
       };
     });
 
-    // Generar libro y hoja Excel
     const ws = XLSX.utils.json_to_sheet(filasExcel);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Censo_Filtrado");
